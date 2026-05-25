@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package fittrack.v1;
+
+option go_package = "fittrack/proto/gen;fittrackv1";
+
+message UserRef {
+  int64 user_id = 1;
+  string role = 2;
+}
+
+message ValidateTokenRequest {
+  string access_token = 1;
+}
+
+message ValidateTokenResponse {
+  bool valid = 1;
+  UserRef user = 2;
+}
+
+service AuthService {
+  rpc ValidateToken(ValidateTokenRequest) returns (ValidateTokenResponse);
+}
+
+message GetProfileRequest {
+  int64 user_id = 1;
+}
+
+message ProfileResponse {
+  int64 user_id = 1;
+  string name = 2;
+  int32 age = 3;
+  double height_cm = 4;
+  double weight_kg = 5;
+  string goal = 6;
+  string level = 7;
+}
+
+service UserProfileService {
+  rpc GetProfile(GetProfileRequest) returns (ProfileResponse);
+}
