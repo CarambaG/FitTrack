@@ -1,0 +1,1 @@
+-- API Gateway is stateless. This migration exists to keep service layout uniform.
