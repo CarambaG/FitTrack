@@ -1,0 +1,10 @@
+CREATE SCHEMA IF NOT EXISTS plans;
+
+CREATE TABLE IF NOT EXISTS plans.plans (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    title VARCHAR(180) NOT NULL,
+    goal VARCHAR(80) NOT NULL,
+    days_per_week INT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
