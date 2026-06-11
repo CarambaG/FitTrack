@@ -1,0 +1,263 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fittrack
+      POSTGRES_PASSWORD: fittrack
+      POSTGRES_DB: fittrack
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/docker/init.sql:/docker-entrypoint-initdb.d/001_fittrack.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fittrack -d fittrack"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    restart: unless-stopped
+    volumes:
+      - ./deploy/docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+
+  api-gateway:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    environment:
+      JWT_SECRET: local-dev-secret
+      AUTH_GRPC_ADDR: auth-service:9081
+      AUTH_URL: http://auth-service:8081
+      PROFILE_URL: http://user-profile-service:8082
+      EXERCISE_URL: http://exercise-service:8083
+      PLAN_URL: http://workout-plan-service:8084
+      TRACKING_URL: http://workout-tracking-service:8085
+      ANALYTICS_URL: http://progress-analytics-service:8086
+      RECOMMENDATION_URL: http://recommendation-service:8087
+      NOTIFICATION_URL: http://notification-service:8088
+      FILE_URL: http://file-service:8089
+      AUDIT_URL: http://audit-service:8090
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      user-profile-service:
+        condition: service_started
+      exercise-service:
+        condition: service_started
+      workout-plan-service:
+        condition: service_started
+      workout-tracking-service:
+        condition: service_started
+
+  auth-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=auth
+      JWT_SECRET: local-dev-secret
+      GRPC_PORT: "9081"
+    ports:
+      - "8081:8081"
+      - "9081:9081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  user-profile-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/user-profile-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=profiles
+      JWT_SECRET: local-dev-secret
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  exercise-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/exercise-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=exercises
+      JWT_SECRET: local-dev-secret
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  workout-plan-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/workout-plan-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=plans
+      JWT_SECRET: local-dev-secret
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  workout-tracking-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/workout-tracking-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=tracking
+      JWT_SECRET: local-dev-secret
+      BROKER_TOPIC: workout.completed
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+  progress-analytics-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/progress-analytics-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=analytics
+      JWT_SECRET: local-dev-secret
+    ports:
+      - "8086:8086"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+  recommendation-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/recommendation-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=recommendations
+      JWT_SECRET: local-dev-secret
+    ports:
+      - "8087:8087"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  notification-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=notifications
+      JWT_SECRET: local-dev-secret
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+  file-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/file-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=files
+      JWT_SECRET: local-dev-secret
+      S3_BUCKET: fittrack
+    ports:
+      - "8089:8089"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  audit-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/audit-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=audit
+      JWT_SECRET: local-dev-secret
+    ports:
+      - "8090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    restart: unless-stopped
+    build:
+      context: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
