@@ -1,0 +1,483 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fittrack
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: fittrack-secrets
+  namespace: fittrack
+type: Opaque
+stringData:
+  JWT_SECRET: change-me-in-kubernetes-secret
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-gateway-config
+  namespace: fittrack
+data:
+  HTTP_PORT: "8080"
+  AUTH_GRPC_ADDR: auth-service:9081
+  AUTH_URL: http://auth-service:8081
+  PROFILE_URL: http://user-profile-service:8082
+  EXERCISE_URL: http://exercise-service:8083
+  PLAN_URL: http://workout-plan-service:8084
+  TRACKING_URL: http://workout-tracking-service:8085
+  ANALYTICS_URL: http://progress-analytics-service:8086
+  RECOMMENDATION_URL: http://recommendation-service:8087
+  NOTIFICATION_URL: http://notification-service:8088
+  FILE_URL: http://file-service:8089
+  AUDIT_URL: http://audit-service:8090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: fittrack
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: api-gateway }
+  template:
+    metadata:
+      labels: { app: api-gateway }
+    spec:
+      containers:
+        - name: api-gateway
+          image: fittrack/api-gateway:latest
+          ports: [{ containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: api-gateway-config }
+            - secretRef: { name: fittrack-secrets }
+          readinessProbe: { httpGet: { path: /ready, port: 8080 } }
+          livenessProbe: { httpGet: { path: /live, port: 8080 } }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  namespace: fittrack
+spec:
+  selector: { app: api-gateway }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api-gateway
+  namespace: fittrack
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api-gateway }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-service-config
+  namespace: fittrack
+data:
+  HTTP_PORT: "8081"
+  GRPC_PORT: "9081"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=auth
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: auth-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: auth-service } }
+  template:
+    metadata: { labels: { app: auth-service } }
+    spec:
+      containers:
+        - name: auth-service
+          image: fittrack/auth-service:latest
+          ports:
+            - { containerPort: 8081, name: http }
+            - { containerPort: 9081, name: grpc }
+          envFrom:
+            - configMapRef: { name: auth-service-config }
+            - secretRef: { name: fittrack-secrets }
+          readinessProbe: { httpGet: { path: /ready, port: 8081 } }
+          livenessProbe: { httpGet: { path: /live, port: 8081 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: auth-service, namespace: fittrack }
+spec:
+  selector: { app: auth-service }
+  ports:
+    - { name: http, port: 8081, targetPort: 8081 }
+    - { name: grpc, port: 9081, targetPort: 9081 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: auth-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: auth-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: user-profile-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8082"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=profiles
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: user-profile-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: user-profile-service } }
+  template:
+    metadata: { labels: { app: user-profile-service } }
+    spec:
+      containers:
+        - name: user-profile-service
+          image: fittrack/user-profile-service:latest
+          ports: [{ containerPort: 8082 }]
+          envFrom: [{ configMapRef: { name: user-profile-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8082 } }
+          livenessProbe: { httpGet: { path: /live, port: 8082 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: user-profile-service, namespace: fittrack }
+spec: { selector: { app: user-profile-service }, ports: [{ port: 8082, targetPort: 8082 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: user-profile-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: user-profile-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: exercise-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8083"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=exercises
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: exercise-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: exercise-service } }
+  template:
+    metadata: { labels: { app: exercise-service } }
+    spec:
+      containers:
+        - name: exercise-service
+          image: fittrack/exercise-service:latest
+          ports: [{ containerPort: 8083 }]
+          envFrom: [{ configMapRef: { name: exercise-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8083 } }
+          livenessProbe: { httpGet: { path: /live, port: 8083 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: exercise-service, namespace: fittrack }
+spec: { selector: { app: exercise-service }, ports: [{ port: 8083, targetPort: 8083 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: exercise-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: exercise-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: workout-plan-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8084"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=plans
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: workout-plan-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: workout-plan-service } }
+  template:
+    metadata: { labels: { app: workout-plan-service } }
+    spec:
+      containers:
+        - name: workout-plan-service
+          image: fittrack/workout-plan-service:latest
+          ports: [{ containerPort: 8084 }]
+          envFrom: [{ configMapRef: { name: workout-plan-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8084 } }
+          livenessProbe: { httpGet: { path: /live, port: 8084 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: workout-plan-service, namespace: fittrack }
+spec: { selector: { app: workout-plan-service }, ports: [{ port: 8084, targetPort: 8084 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: workout-plan-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: workout-plan-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: workout-tracking-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8085"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=tracking
+  BROKER_TOPIC: workout.completed
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: workout-tracking-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: workout-tracking-service } }
+  template:
+    metadata: { labels: { app: workout-tracking-service } }
+    spec:
+      containers:
+        - name: workout-tracking-service
+          image: fittrack/workout-tracking-service:latest
+          ports: [{ containerPort: 8085 }]
+          envFrom: [{ configMapRef: { name: workout-tracking-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8085 } }
+          livenessProbe: { httpGet: { path: /live, port: 8085 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: workout-tracking-service, namespace: fittrack }
+spec: { selector: { app: workout-tracking-service }, ports: [{ port: 8085, targetPort: 8085 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: workout-tracking-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: workout-tracking-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: progress-analytics-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8086"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=analytics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: progress-analytics-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: progress-analytics-service } }
+  template:
+    metadata: { labels: { app: progress-analytics-service } }
+    spec:
+      containers:
+        - name: progress-analytics-service
+          image: fittrack/progress-analytics-service:latest
+          ports: [{ containerPort: 8086 }]
+          envFrom: [{ configMapRef: { name: progress-analytics-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8086 } }
+          livenessProbe: { httpGet: { path: /live, port: 8086 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: progress-analytics-service, namespace: fittrack }
+spec: { selector: { app: progress-analytics-service }, ports: [{ port: 8086, targetPort: 8086 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: progress-analytics-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: progress-analytics-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: recommendation-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8087"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=recommendations
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: recommendation-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: recommendation-service } }
+  template:
+    metadata: { labels: { app: recommendation-service } }
+    spec:
+      containers:
+        - name: recommendation-service
+          image: fittrack/recommendation-service:latest
+          ports: [{ containerPort: 8087 }]
+          envFrom: [{ configMapRef: { name: recommendation-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8087 } }
+          livenessProbe: { httpGet: { path: /live, port: 8087 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: recommendation-service, namespace: fittrack }
+spec: { selector: { app: recommendation-service }, ports: [{ port: 8087, targetPort: 8087 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: recommendation-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: recommendation-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: notification-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8088"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=notifications
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: notification-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: notification-service } }
+  template:
+    metadata: { labels: { app: notification-service } }
+    spec:
+      containers:
+        - name: notification-service
+          image: fittrack/notification-service:latest
+          ports: [{ containerPort: 8088 }]
+          envFrom: [{ configMapRef: { name: notification-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8088 } }
+          livenessProbe: { httpGet: { path: /live, port: 8088 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: notification-service, namespace: fittrack }
+spec: { selector: { app: notification-service }, ports: [{ port: 8088, targetPort: 8088 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: notification-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: notification-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: file-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8089"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=files
+  S3_BUCKET: fittrack
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: file-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: file-service } }
+  template:
+    metadata: { labels: { app: file-service } }
+    spec:
+      containers:
+        - name: file-service
+          image: fittrack/file-service:latest
+          ports: [{ containerPort: 8089 }]
+          envFrom: [{ configMapRef: { name: file-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8089 } }
+          livenessProbe: { httpGet: { path: /live, port: 8089 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: file-service, namespace: fittrack }
+spec: { selector: { app: file-service }, ports: [{ port: 8089, targetPort: 8089 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: file-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: file-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: audit-service-config, namespace: fittrack }
+data:
+  HTTP_PORT: "8090"
+  DATABASE_URL: postgres://fittrack:fittrack@postgres:5432/fittrack?sslmode=disable&search_path=audit
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: audit-service, namespace: fittrack }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: audit-service } }
+  template:
+    metadata: { labels: { app: audit-service } }
+    spec:
+      containers:
+        - name: audit-service
+          image: fittrack/audit-service:latest
+          ports: [{ containerPort: 8090 }]
+          envFrom: [{ configMapRef: { name: audit-service-config } }, { secretRef: { name: fittrack-secrets } }]
+          readinessProbe: { httpGet: { path: /ready, port: 8090 } }
+          livenessProbe: { httpGet: { path: /live, port: 8090 } }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: audit-service, namespace: fittrack }
+spec: { selector: { app: audit-service }, ports: [{ port: 8090, targetPort: 8090 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: audit-service, namespace: fittrack }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: audit-service }
+  minReplicas: 2
+  maxReplicas: 10
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
