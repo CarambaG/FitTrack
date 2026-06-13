@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FitTrack Console</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+          <div>
+            <strong>FitTrack</strong>
+            <small>Backend Console</small>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <a href="#auth" class="active">Auth</a>
+          <a href="#profile">Profile</a>
+          <a href="#exercises">Exercises</a>
+          <a href="#workout">Workout</a>
+          <a href="#insights">Insights</a>
+          <a href="#system">System</a>
+        </nav>
+
+        <div class="session-box">
+          <span class="status-dot" id="authDot"></span>
+          <div>
+            <strong id="sessionState">Не авторизован</strong>
+            <small id="tokenPreview">JWT отсутствует</small>
+          </div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <header class="topbar">
+          <div>
+            <h1>FitTrack Console</h1>
+            <p>Операционная панель для проверки микросервисного backend-флоу.</p>
+          </div>
+          <div class="api-control">
+            <label for="apiBase">API Gateway</label>
+            <input id="apiBase" value="" placeholder="same-origin / http://localhost:8080" />
+          </div>
+        </header>
+
+        <section class="grid two" id="auth">
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Регистрация</h2>
+              <button class="icon-button" id="fillRegister" title="Заполнить пример">↻</button>
+            </div>
+            <form id="registerForm" class="form">
+              <label>Email<input name="email" type="email" value="user@example.com" required /></label>
+              <label>Пароль<input name="password" type="password" value="secret123" required /></label>
+              <label>Имя<input name="name" value="Alex" required /></label>
+              <button type="submit">Создать аккаунт</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Вход</h2>
+              <button class="ghost" id="logoutBtn">Выйти</button>
+            </div>
+            <form id="loginForm" class="form">
+              <label>Email<input name="email" type="email" value="user@example.com" required /></label>
+              <label>Пароль<input name="password" type="password" value="secret123" required /></label>
+              <button type="submit">Получить токен</button>
+            </form>
+          </article>
+        </section>
+
+        <section class="grid two" id="profile">
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Профиль</h2>
+              <button class="ghost" id="loadProfile">Загрузить</button>
+            </div>
+            <form id="profileForm" class="form compact">
+              <label>Имя<input name="name" value="Alex" /></label>
+              <label>Возраст<input name="age" type="number" value="30" /></label>
+              <label>Рост, см<input name="height_cm" type="number" value="180" /></label>
+              <label>Вес, кг<input name="weight_kg" type="number" value="82" /></label>
+              <label>Цель<input name="goal" value="strength" /></label>
+              <label>Уровень<input name="level" value="intermediate" /></label>
+              <label>Оборудование<input name="equipment" value="barbell,dumbbell" /></label>
+              <label>Ограничения<input name="limitations" value="" /></label>
+              <button type="submit">Сохранить профиль</button>
+            </form>
+          </article>
+
+          <article class="panel visual-panel">
+            <div class="metric-row">
+              <div><span id="workoutCount">0</span><small>тренировок</small></div>
+              <div><span id="totalVolume">0</span><small>общий объём</small></div>
+              <div><span id="completedSets">0</span><small>подходов</small></div>
+            </div>
+            <div class="load-chart" aria-hidden="true">
+              <span style="height: 32%"></span>
+              <span style="height: 48%"></span>
+              <span style="height: 38%"></span>
+              <span style="height: 64%"></span>
+              <span style="height: 82%"></span>
+              <span style="height: 58%"></span>
+              <span style="height: 74%"></span>
+            </div>
+          </article>
+        </section>
+
+        <section class="grid two" id="exercises">
+          <article class="panel wide">
+            <div class="panel-head">
+              <h2>Каталог упражнений</h2>
+              <div class="inline-controls">
+                <select id="muscleFilter">
+                  <option value="">Все группы</option>
+                  <option value="legs">legs</option>
+                  <option value="chest">chest</option>
+                  <option value="back">back</option>
+                </select>
+                <select id="equipmentFilter">
+                  <option value="">Всё оборудование</option>
+                  <option value="barbell">barbell</option>
+                  <option value="dumbbell">dumbbell</option>
+                  <option value="machine">machine</option>
+                </select>
+                <button id="loadExercises">Обновить</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Упражнение</th>
+                    <th>Группа</th>
+                    <th>Оборудование</th>
+                    <th>Сложность</th>
+                    <th>Техника</th>
+                  </tr>
+                </thead>
+                <tbody id="exerciseRows"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="grid two" id="workout">
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Новая тренировка</h2>
+              <button class="ghost" id="loadWorkouts">История</button>
+            </div>
+            <form id="workoutForm" class="form compact">
+              <label>Название<input name="title" value="Leg day" /></label>
+              <label>Exercise ID<input name="exercise_id" type="number" value="1" /></label>
+              <label>Название упражнения<input name="exercise_name" value="Barbell Squat" /></label>
+              <label>Вес, кг<input name="weight_kg" type="number" value="100" /></label>
+              <label>Повторы<input name="reps" type="number" value="5" /></label>
+              <label class="check"><input name="completed" type="checkbox" checked /> Подход выполнен</label>
+              <button type="submit">Создать тренировку</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2>История</h2>
+              <button id="completeLatest">Завершить последнюю</button>
+            </div>
+            <div id="workoutList" class="list empty">История пока не загружена.</div>
+          </article>
+        </section>
+
+        <section class="grid two" id="insights">
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Рекомендации</h2>
+              <button id="generateRecommendation">Сформировать</button>
+            </div>
+            <div id="recommendationList" class="list empty">Рекомендаций пока нет.</div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Уведомления</h2>
+              <button id="loadNotifications">Обновить</button>
+            </div>
+            <div id="notificationList" class="list empty">Уведомлений пока нет.</div>
+          </article>
+        </section>
+
+        <section class="grid two" id="system">
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Сервисы</h2>
+              <button id="checkHealth">Проверить</button>
+            </div>
+            <div id="healthList" class="health-grid"></div>
+          </article>
+
+          <article class="panel console-panel">
+            <div class="panel-head">
+              <h2>Ответ API</h2>
+              <button class="ghost" id="clearLog">Очистить</button>
+            </div>
+            <pre id="apiLog">{}</pre>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
